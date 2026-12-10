@@ -1,0 +1,45 @@
+name: Keep demo awake
+
+# Streamlit Community Cloud puts an app to sleep after 12 hours without
+# traffic. Opening the hosted demo in a real browser every 6 hours keeps it
+# awake, and wakes it if it has already gone to sleep.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/keep-demo-awake.yml
+      - .github/scripts/wake-demo.mjs
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright@1.65.1
+          npx playwright install --with-deps chromium
+
+      - name: Open the demo
+        run: node .github/scripts/wake-demo.mjs
+
+      # GitHub pauses scheduled workflows in a public repo after 60 days with
+      # no repository activity. Re-enabling this one on every scheduled run
+      # keeps it from being paused.
+      - name: Keep this schedule enabled
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable keep-demo-awake.yml --repo "$GITHUB_REPOSITORY"
